@@ -81,8 +81,7 @@ with st.sidebar:
 
     st.divider()
 
-    st.info("Project 01 | Day 17 of 365")
-
+    st.caption("Academic Analytics & Score Prediction")
 
 # ----------------------------------
 # 5. Page Navigation
@@ -456,64 +455,155 @@ elif page == "AI Prediction":
 
 
 # ----------------------------------
-# 9. Dashboard Page
+# 9. Main Dashboard Page
 # ----------------------------------
 
 else:
 
-    st.markdown(
-        '<div class="main-title">Student Performance Dashboard</div>',
-        unsafe_allow_html=True
-    )
+    st.title("🎓 Student Performance Overview")
 
-    st.markdown(
-        '<div class="subtitle">Analyze academic information and predict student performance using Machine Learning.</div>',
-        unsafe_allow_html=True
+    st.write(
+        "Monitor student academic performance "
+        "and identify students who may need support."
     )
 
     st.divider()
 
-    st.subheader("Welcome to Student Performance AI 🎓")
+    # Calculate student statistics
+    total_students = len(df)
 
-    col1, col2, col3 = st.columns(3)
+    average_score = df["final_score"].mean()
+
+    high_performers = len(
+        df[df["final_score"] >= 80]
+    )
+
+    students_needing_attention = len(
+        df[df["final_score"] < 50]
+    )
+
+    # Display key metrics
+    col1, col2, col3, col4 = st.columns(4)
 
     with col1:
         st.metric(
-            "AI Model",
-            "Connected"
+            "Total Students",
+            total_students
         )
 
     with col2:
         st.metric(
-            "Prediction System",
-            "Ready"
+            "Average Score",
+            f"{average_score:.2f}"
         )
 
     with col3:
         st.metric(
-            "Project Progress",
-            "Day 17"
+            "High Performers",
+            high_performers
+        )
+
+    with col4:
+        st.metric(
+            "Needs Attention",
+            students_needing_attention
         )
 
     st.divider()
 
-    st.info(
-        "Navigate to AI Prediction to estimate a student's final score."
+    # Student performance distribution
+    st.subheader("📊 Student Performance Distribution")
+
+    high = len(df[df["final_score"] >= 80])
+
+    average = len(
+        df[
+            (df["final_score"] >= 50) &
+            (df["final_score"] < 80)
+        ]
     )
 
-    st.markdown(
-        """
-        ### About this application
+    low = len(df[df["final_score"] < 50])
 
-        Student Performance AI uses Machine Learning to estimate
-        student academic performance based on:
+    performance_data = pd.DataFrame({
+        "Performance Category": [
+            "High (80–100)",
+            "Average (50–79)",
+            "Needs Attention (<50)"
+        ],
+        "Number of Students": [
+            high,
+            average,
+            low
+        ]
+    })
 
-        - Daily study hours
-        - Attendance percentage
-        - Previous examination score
-        - Daily sleep hours
-        - Assignment completion percentage
-
-        **Machine Learning Algorithm:** Multiple Linear Regression
-        """
+    st.bar_chart(
+        performance_data.set_index("Performance Category")
     )
+
+    st.divider()
+
+    # Recent student records
+    st.subheader("📋 Student Performance Records")
+
+    st.dataframe(
+        df[
+            ["study_hours", "attendance",
+             "previous_score", "final_score"]
+        ].rename(columns={
+            "study_hours": "Study Hours",
+            "attendance": "Attendance (%)",
+            "previous_score": "Previous Score",
+            "final_score": "Final Score"
+        }),
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.divider()
+        # Recent predictions from current session
+    st.subheader("🕒 Recent Predictions")
+
+    if st.session_state.prediction_history:
+        recent_df = pd.DataFrame(
+            st.session_state.prediction_history[-5:][::-1]
+        )
+        st.dataframe(
+            recent_df[["Student Name", "Predicted Score", "Date"]],
+            use_container_width=True,
+            hide_index=True
+        )
+    else:
+        st.info(
+            "No predictions made in this session yet. "
+            "Go to AI Prediction to evaluate a student."
+        )
+
+    st.divider()
+
+       # Quick navigation actions
+    st.subheader("⚡ Quick Actions")
+
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        st.write("📊 **Student Analysis**")
+        st.caption("Explore academic trends and insights.")
+        if st.button("Open Student Analysis", use_container_width=True):
+            st.session_state.page = "Student Analysis"
+            st.rerun()
+
+    with col2:
+        st.write("🤖 **AI Prediction**")
+        st.caption("Estimate a student's expected score.")
+        if st.button("Open AI Prediction", use_container_width=True):
+            st.session_state.page = "AI Prediction"
+            st.rerun()
+
+    with col3:
+        st.write("📜 **Prediction History**")
+        st.caption("Review previously generated predictions.")
+        if st.button("Open Prediction History", use_container_width=True):
+            st.session_state.page = "Prediction History"
+            st.rerun()

@@ -1,4 +1,5 @@
 import pandas as pd
+from statsmodels.stats.outliers_influence import variance_inflation_factor
 
 # Manually created student data
 data = {
@@ -74,3 +75,26 @@ print(df.duplicated().sum())
 # Statistical summary
 print("\nDataset statistics:")
 print(df.describe())
+
+# Feature Correlation Analysis
+
+print("\nFeature Correlation Matrix:")
+print(df.corr().round(2))
+
+# Variance Inflation Factor (VIF) Analysis
+
+
+
+X = df.drop("final_score", axis=1)
+
+vif_data = pd.DataFrame()
+
+vif_data["Feature"] = X.columns
+
+vif_data["VIF"] = [
+    variance_inflation_factor(X.values, i)
+    for i in range(X.shape[1])
+]
+
+print("\nVariance Inflation Factor:")
+print(vif_data)
