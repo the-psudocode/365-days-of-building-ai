@@ -1,6 +1,5 @@
-
 import streamlit as st
-import pickle
+import requests
 import pandas as pd
 import matplotlib.pyplot as plt
 
@@ -15,12 +14,12 @@ st.set_page_config(
 )
 
 # ----------------------------------
-# 2. Load Machine Learning Model
+# 2. Backend API Configuration & Dataset
 # ----------------------------------
 
-with open("models/student_performance_model.pkl", "rb") as file:
-    model = pickle.load(file)
-# Load student dataset
+API_BASE_URL = "http://127.0.0.1:8000"
+
+# Load student dataset for analytics pages
 df = pd.read_csv("data/student_data.csv")
 
 # ----------------------------------
@@ -84,21 +83,26 @@ with st.sidebar:
     st.caption("Academic Analytics & Score Prediction")
 
 # ----------------------------------
-# 5. Page Navigation
+# 5. Page Navigation & API Helper
 # ----------------------------------
 
 page = st.session_state.get("page", "Dashboard")
 
-# Initialize prediction history
-if "prediction_history" not in st.session_state:
-    st.session_state.prediction_history = []
+
+def fetch_predictions():
+    """Fetch saved predictions from FastAPI (returns list, or None if unreachable)."""
+    try:
+        response = requests.get(f"{API_BASE_URL}/predictions", timeout=5)
+        response.raise_for_status()
+        return response.json()["predictions"]
+    except requests.exceptions.RequestException:
+        return None
+
 
 # ----------------------------------
 # 6. Student Analysis Page
 # ----------------------------------
 
-# Student Analysis Page
-# Student Analysis Page
 if page == "Student Analysis":
 
     st.title("📊 Student Analysis Dashboard")
@@ -111,11 +115,8 @@ if page == "Student Analysis":
 
     # Calculate dashboard metrics
     total_students = len(df)
-
     average_score = df["final_score"].mean()
-
     average_study_hours = df["study_hours"].mean()
-
     average_attendance = df["attendance"].mean()
 
     # Display metrics
@@ -144,7 +145,8 @@ if page == "Student Analysis":
             "Average Attendance",
             f"{average_attendance:.2f}%"
         )
-        st.divider()
+
+    st.divider()
 
     st.subheader("📈 Study Hours vs Final Score")
 
@@ -157,13 +159,10 @@ if page == "Student Analysis":
 
     ax.set_xlabel("Daily Study Hours")
     ax.set_ylabel("Final Score")
-
     ax.set_title("Relationship Between Study Hours and Final Score")
-
     ax.grid(True)
 
     st.pyplot(fig)
-
     plt.close(fig)
 
     st.divider()
@@ -179,13 +178,10 @@ if page == "Student Analysis":
 
     ax.set_xlabel("Attendance (%)")
     ax.set_ylabel("Final Score")
-
     ax.set_title("Relationship Between Attendance and Final Score")
-
     ax.grid(True)
 
     st.pyplot(fig)
-
     plt.close(fig)
 
     st.divider()
@@ -203,11 +199,9 @@ if page == "Student Analysis":
     ax.set_xlabel("Final Score")
     ax.set_ylabel("Number of Students")
     ax.set_title("Distribution of Student Final Scores")
-
     ax.grid(axis="y")
 
     st.pyplot(fig)
-
     plt.close(fig)
 
     st.divider()
@@ -224,13 +218,8 @@ if page == "Student Analysis":
     )
 
     # Calculate correlations
-    study_correlation = df[
-        "study_hours"
-    ].corr(df["final_score"])
-
-    attendance_correlation = df[
-        "attendance"
-    ].corr(df["final_score"])
+    study_correlation = df["study_hours"].corr(df["final_score"])
+    attendance_correlation = df["attendance"].corr(df["final_score"])
 
     col1, col2 = st.columns(2)
 
@@ -264,22 +253,43 @@ if page == "Student Analysis":
         f"{attendance_correlation:.2f}"
     )
 
-# Prediction History Page
+
+# ----------------------------------
+# 7. Prediction History Page
+# ----------------------------------
+
 elif page == "Prediction History":
 
     st.title("📜 Prediction History")
 
     st.write(
-        "View all student performance predictions made during this session."
+        "View all student performance predictions saved in the database."
     )
 
     st.divider()
 
-    if st.session_state.prediction_history:
+    predictions = fetch_predictions()
 
-        history_df = pd.DataFrame(
-            st.session_state.prediction_history
+    if predictions is None:
+
+        st.warning(
+            "Could not reach the backend API. "
+            "Make sure FastAPI (uvicorn) is running on http://127.0.0.1:8000."
         )
+
+    elif predictions:
+
+        history_df = pd.DataFrame(predictions).rename(columns={
+            "id": "ID",
+            "student_name": "Student Name",
+            "study_hours": "Study Hours",
+            "attendance": "Attendance (%)",
+            "previous_score": "Previous Score",
+            "sleep_hours": "Sleep Hours",
+            "assignment_completion": "Assignment Completion (%)",
+            "predicted_score": "Predicted Score",
+            "created_at": "Date"
+        })
 
         st.subheader("Saved Predictions")
 
@@ -295,12 +305,16 @@ elif page == "Prediction History":
         )
 
         if st.button("🗑️ Clear Prediction History"):
-
-            st.session_state.prediction_history = []
-
-            st.success("Prediction history cleared!")
-
-            st.rerun()
+            try:
+                response = requests.delete(
+                    f"{API_BASE_URL}/predictions",
+                    timeout=5
+                )
+                response.raise_for_status()
+                st.success("Prediction history cleared!")
+                st.rerun()
+            except requests.exceptions.RequestException as err:
+                st.error(f"Failed to clear history: {err}")
 
     else:
 
@@ -309,11 +323,9 @@ elif page == "Prediction History":
             "Make a prediction to see it here."
         )
 
-    
-
 
 # ----------------------------------
-# 7. AI Prediction Page
+# 8. AI Prediction Page
 # ----------------------------------
 
 elif page == "AI Prediction":
@@ -377,10 +389,6 @@ elif page == "AI Prediction":
 
     st.divider()
 
-    # ----------------------------------
-    # 8. Prediction
-    # ----------------------------------
-
     if st.button(
         "🔮 Predict Student Performance",
         use_container_width=True
@@ -391,67 +399,51 @@ elif page == "AI Prediction":
             st.warning("Please enter the student's name.")
 
         else:
-
-            # Prepare input data
-            student_data = pd.DataFrame([{
+            payload = {
+                "student_name": student_name.strip(),
                 "study_hours": study_hours,
                 "attendance": attendance,
                 "previous_score": previous_score,
                 "sleep_hours": sleep_hours,
                 "assignment_completion": assignment_completion
-            }])
+            }
 
-            # Generate prediction
-            prediction = model.predict(student_data)
+            try:
+                response = requests.post(
+                    f"{API_BASE_URL}/predict",
+                    json=payload,
+                    timeout=5
+                )
+                response.raise_for_status()
+                result = response.json()
+                predicted_score = result["predicted_score"]
 
-            predicted_score = float(prediction[0])
+                # Display result
+                st.success("Prediction completed and saved to database!")
 
-            # Keep displayed score within 0–100
-            score_percentage = max(
-                0.0,
-                min(100.0, predicted_score)
-            )
+                st.subheader("Prediction Result")
+                st.write(f"Student: **{result['student_name']}**")
 
-            # Save prediction to history
-            from datetime import datetime
+                st.metric(
+                    "Predicted Final Score",
+                    f"{predicted_score:.2f} / 100"
+                )
 
-            prediction_record = {
-            "Student Name": student_name,
-            "Study Hours": study_hours,
-            "Attendance": attendance,
-            "Previous Score": previous_score,
-            "Sleep Hours": sleep_hours,
-            "Assignment Completion": assignment_completion,
-            "Predicted Score": round(predicted_score, 2),
-            "Date": datetime.now().strftime("%d-%m-%Y %H:%M:%S")
-}
+                # Visual performance indicator
+                st.subheader("Performance Indicator")
+                st.progress(predicted_score / 100)
+                st.write(f"Predicted score: {predicted_score:.2f}%")
 
-            st.session_state.prediction_history.append(prediction_record)
+                st.caption(
+                    "This is a model-based estimate, not a guaranteed exam result."
+                )
 
-            # Display result
-            st.success("Prediction completed successfully!")
-
-            st.subheader("Prediction Result")
-
-            st.write(f"Student: **{student_name}**")
-
-            st.metric(
-                "Predicted Final Score",
-                f"{predicted_score:.2f} / 100"
-            )
-
-            # Visual performance indicator
-            st.subheader("Performance Indicator")
-
-            st.progress(score_percentage / 100)
-
-            st.write(
-                f"Predicted score: {score_percentage:.2f}%"
-            )
-
-            st.caption(
-                "This is a model-based estimate, not a guaranteed exam result."
-            )
+            except requests.exceptions.RequestException as err:
+                st.error(
+                    "Could not reach the backend API. "
+                    "Make sure FastAPI (uvicorn) is running on http://127.0.0.1:8000."
+                )
+                st.caption(f"Details: {err}")
 
 
 # ----------------------------------
@@ -471,16 +463,9 @@ else:
 
     # Calculate student statistics
     total_students = len(df)
-
     average_score = df["final_score"].mean()
-
-    high_performers = len(
-        df[df["final_score"] >= 80]
-    )
-
-    students_needing_attention = len(
-        df[df["final_score"] < 50]
-    )
+    high_performers = len(df[df["final_score"] >= 80])
+    students_needing_attention = len(df[df["final_score"] < 50])
 
     # Display key metrics
     col1, col2, col3, col4 = st.columns(4)
@@ -515,14 +500,12 @@ else:
     st.subheader("📊 Student Performance Distribution")
 
     high = len(df[df["final_score"] >= 80])
-
     average = len(
         df[
             (df["final_score"] >= 50) &
             (df["final_score"] < 80)
         ]
     )
-
     low = len(df[df["final_score"] < 50])
 
     performance_data = pd.DataFrame({
@@ -562,13 +545,22 @@ else:
     )
 
     st.divider()
-        # Recent predictions from current session
+
+    # Recent predictions from database
     st.subheader("🕒 Recent Predictions")
 
-    if st.session_state.prediction_history:
-        recent_df = pd.DataFrame(
-            st.session_state.prediction_history[-5:][::-1]
+    recent_predictions = fetch_predictions()
+
+    if recent_predictions is None:
+        st.warning(
+            "Backend API is offline. Start FastAPI (uvicorn) to see recent predictions."
         )
+    elif recent_predictions:
+        recent_df = pd.DataFrame(recent_predictions[:5]).rename(columns={
+            "student_name": "Student Name",
+            "predicted_score": "Predicted Score",
+            "created_at": "Date"
+        })
         st.dataframe(
             recent_df[["Student Name", "Predicted Score", "Date"]],
             use_container_width=True,
@@ -576,13 +568,13 @@ else:
         )
     else:
         st.info(
-            "No predictions made in this session yet. "
+            "No predictions saved yet. "
             "Go to AI Prediction to evaluate a student."
         )
 
     st.divider()
 
-       # Quick navigation actions
+    # Quick navigation actions
     st.subheader("⚡ Quick Actions")
 
     col1, col2, col3 = st.columns(3)
