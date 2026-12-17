@@ -1,3 +1,4 @@
+import os
 import streamlit as st
 import requests
 import pandas as pd
@@ -17,7 +18,7 @@ st.set_page_config(
 # 2. Backend API Configuration & Dataset
 # ----------------------------------
 
-API_BASE_URL = "http://127.0.0.1:8000"
+API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000")
 
 # Load student dataset for analytics pages
 df = pd.read_csv("data/student_data.csv")
