@@ -553,8 +553,9 @@ else:
 
     if recent_predictions is None:
         st.warning(
-            "Backend API is offline. Start FastAPI (uvicorn) to see recent predictions."
-        )
+        "Recent predictions are temporarily unavailable. "
+        "Please try again shortly."
+    )
     elif recent_predictions:
         recent_df = pd.DataFrame(recent_predictions[:5]).rename(columns={
             "student_name": "Student Name",
